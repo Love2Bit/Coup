@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>COUP // RENAISSANCE COURT</title>
+  <!-- Google Fonts: Cinzel (Serif, Royal feel) and Outfit (Clean body) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700;900&family=Outfit:wght@300;400;500;700&display=swap" rel="stylesheet">
+  <!-- Socket.io -->
+  <script src="/socket.io/socket.io.js"></script>
+  <!-- Stylesheet -->
+  <link rel="stylesheet" href="style.css">
+  
+  <!-- Global error boundary for visible debugging -->
+  <script>
+    window.onerror = function(message, source, lineno, colno, error) {
+      const errDiv = document.createElement('div');
+      errDiv.style.position = 'fixed';
+      errDiv.style.top = '0';
+      errDiv.style.left = '0';
+      errDiv.style.width = '100%';
+      errDiv.style.background = '#a32626';
+      errDiv.style.color = '#fff';
+      errDiv.style.padding = '15px';
+      errDiv.style.zIndex = '99999';
+      errDiv.style.fontFamily = 'monospace';
+      errDiv.style.fontSize = '12px';
+      errDiv.style.boxShadow = '0 4px 10px rgba(0,0,0,0.5)';
+      errDiv.innerHTML = '<strong>BROWSER JS ERROR:</strong> ' + message + '<br><small>at ' + source + ':' + lineno + ':' + colno + '</small>';
+      document.body.appendChild(errDiv);
+      return false;
+    };
+  </script>
+</head>
+<body>
+  <!-- Elegant board game table elements -->
+  <div class="felt-table"></div>
+  <div class="wood-ring"></div>
+
+  <!-- Main App Wrapper -->
+  <div id="app">
+    
+    <!-- 1. LOBBY SCREEN -->
+    <div id="lobby-screen" class="screen active">
+      <div class="lobby-container card-panel">
+        <header class="lobby-header">
+          <h1 class="royal-title">COUP</h1>
+          <div class="subtitle">// COURT INTRIGUE & DECEIT //</div>
+        </header>
+
+        <div class="lobby-form">
+          <div class="input-group">
+            <label for="player-name">CHOOSE YOUR NAME</label>
+            <input type="text" id="player-name" placeholder="Enter name..." autocomplete="off" maxlength="15">
+          </div>
+
+          <div class="action-divider">
+            <span>CREATE NEW TABLE</span>
+          </div>
+          <button id="btn-create" class="btn btn-primary">CREATE NEW TABLE</button>
+
+          <div class="action-divider">
+            <span>OR JOIN ACTIVE TABLE</span>
+          </div>
+          <div class="join-group">
+            <input type="text" id="room-code-input" placeholder="ROOM CODE" autocomplete="off" maxlength="4">
+            <button id="btn-join" class="btn btn-secondary">JOIN TABLE</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. GAME LOBBY ROOM (WAITING STATE) -->
+    <div id="room-lobby-screen" class="screen">
+      <div class="room-lobby-container card-panel">
+        <header class="room-header">
+          <h2>TABLE PORTAL: <span id="display-room-code" class="highlight">----</span></h2>
+          <div class="players-count"><span id="joined-count">0</span> / 6 PLAYERS</div>
+        </header>
+
+        <div class="lobby-main">
+          <section class="players-section">
+            <h3>CONNECTED PLAYERS</h3>
+            <div id="lobby-players-list" class="players-list-scroll">
+              <!-- Dynamically populated players list -->
+            </div>
+          </section>
+
+          <section class="settings-section">
+            <!-- Settings panel for Host -->
+            <div id="lobby-settings-panel" class="settings-panel">
+              <h3>TABLE SETTINGS</h3>
+              <div class="setting-row">
+                <label for="setting-think-time">THINK TIME</label>
+                <select id="setting-think-time">
+                  <option value="15" selected>15 Seconds</option>
+                  <option value="30">30 Seconds</option>
+                  <option value="60">60 Seconds</option>
+                  <option value="0">Unlimited</option>
+                </select>
+              </div>
+              <div class="setting-row">
+                <label for="setting-starting-coins">STARTING COINS</label>
+                <select id="setting-starting-coins">
+                  <option value="2" selected>2 Coins</option>
+                  <option value="3">3 Coins</option>
+                  <option value="5">5 Coins</option>
+                </select>
+              </div>
+              <div class="setting-row">
+                <label for="setting-bluff-rate">AI BLUFFING</label>
+                <select id="setting-bluff-rate">
+                  <option value="0.2">Low (20%)</option>
+                  <option value="0.4" selected>Moderate (40%)</option>
+                  <option value="0.6">High (60%)</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Settings display for Guests -->
+            <div id="lobby-settings-display" class="settings-panel hidden">
+              <h3>TABLE SETTINGS</h3>
+              <div class="setting-display-item">Think Time: <span id="display-think-time">15s</span></div>
+              <div class="setting-display-item">Starting Coins: <span id="display-starting-coins">2</span></div>
+              <div class="setting-display-item">AI Bluffing: <span id="display-bluff-rate">Moderate (40%)</span></div>
+            </div>
+
+            <div class="lobby-controls">
+              <button id="btn-add-bot" class="btn btn-secondary btn-full">ADD AI PLAYER</button>
+              <button id="btn-start" class="btn btn-primary btn-full">START GAME</button>
+              <button id="btn-leave-lobby" class="btn btn-danger btn-full">LEAVE TABLE</button>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. MAIN GAME SCREEN -->
+    <div id="game-screen" class="screen">
+      <div class="game-layout">
+        
+        <!-- Top Info Header -->
+        <header class="game-header">
+          <div class="header-left">
+            <span class="room-indicator">TABLE: <strong id="game-room-code">----</strong></span>
+          </div>
+          <div class="header-center">
+            <div id="turn-banner" class="turn-banner-msg">Waiting for turn data...</div>
+          </div>
+          <div class="header-right">
+            <button id="btn-leave-game" class="btn btn-danger btn-sm">LEAVE GAME</button>
+          </div>
+        </header>
+
+        <!-- Dynamic Game Board Area -->
+        <div class="board-area">
+          <!-- Opponents circular layout -->
+          <div id="opponents-container" class="opponents-circle">
+            <!-- Dynamically generated opponent cards around the perimeter -->
+          </div>
+
+          <!-- Board Center: Treasury, Deck, and Action Logs -->
+          <div class="board-center-hud">
+            
+            <div class="center-metrics">
+              <div class="metric-box treasury-box">
+                <div class="metric-icon">💰</div>
+                <div class="metric-label">TREASURY</div>
+                <div id="treasury-count" class="metric-value">50</div>
+              </div>
+              
+              <div class="metric-box deck-box">
+                <div class="metric-icon">🎴</div>
+                <div class="metric-label">DECK PILE</div>
+                <div id="deck-count" class="metric-value">15</div>
+              </div>
+            </div>
+
+            <!-- Game Log Terminal -->
+            <div class="log-terminal">
+              <div class="terminal-header">
+                <span class="terminal-title">COURT JOURNAL</span>
+              </div>
+              <div id="terminal-logs" class="terminal-body">
+                <!-- Logs from server -->
+              </div>
+            </div>
+            
+          </div>
+        </div>
+
+        <!-- Decision Prompts Overlay Banners (Challenge, Block, Jester Exchange) -->
+        <div id="decision-overlay" class="decision-overlay hidden">
+          <div class="decision-panel card-panel">
+            <div class="timer-bar-container">
+              <div id="decision-timer-bar" class="timer-bar" style="width: 100%;"></div>
+            </div>
+            <h3 id="decision-title">PENDING ACTION RESPONSE</h3>
+            <p id="decision-description">Player A is stealing from Player B.</p>
+            <div id="decision-options" class="decision-buttons">
+              <!-- Dynamically populated response buttons -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Jester Exchange Dialog -->
+        <div id="exchange-overlay" class="decision-overlay hidden">
+          <div class="exchange-panel card-panel">
+            <h3>JESTER EXCHANGE</h3>
+            <p>Select which cards you want to KEEP. You must select <span id="exchange-keep-count" class="highlight">0</span> cards.</p>
+            <div id="exchange-cards-container" class="exchange-cards">
+              <!-- Render cards here -->
+            </div>
+            <button id="btn-confirm-exchange" class="btn btn-primary" disabled>CONFIRM SELECTION</button>
+          </div>
+        </div>
+
+        <!-- Bottom Client Control Panel -->
+        <footer class="client-dashboard">
+          
+          <!-- Influence cards area -->
+          <div class="influence-container">
+            <h4 id="my-cards-header">YOUR CARDS:</h4>
+            <div id="my-cards" class="hand-cards">
+              <!-- Dynamically rendered local player cards -->
+            </div>
+          </div>
+
+          <!-- Turn Actions bar (disabled when not player's turn) -->
+          <div class="actions-panel">
+            <h4>SELECT YOUR ACTION:</h4>
+            <div id="action-buttons-grid" class="action-grid disabled">
+              
+              <!-- General Actions -->
+              <div class="action-group">
+                <h5>GENERAL ACTIONS</h5>
+                <button id="action-income" class="btn btn-action" data-action="income" data-desc="Gain 1 coin. Cannot be blocked or challenged.">
+                  <span class="action-title">INCOME</span>
+                  <span class="action-cost">+1 Coin</span>
+                </button>
+                <button id="action-foreign-aid" class="btn btn-action" data-action="foreign_aid" data-desc="Gain 2 coins. Can be blocked by anyone claiming Duke.">
+                  <span class="action-title">FOREIGN AID</span>
+                  <span class="action-cost">+2 Coins</span>
+                </button>
+                <button id="action-coup" class="btn btn-action" data-action="coup" data-desc="Pay 7 coins. Choose a player to immediately lose an influence. Unblockable.">
+                  <span class="action-title">COUP</span>
+                  <span class="action-cost">-7 Coins</span>
+                </button>
+              </div>
+
+              <!-- Character Actions -->
+              <div class="action-group">
+                <h5>CHARACTER ACTIONS (CAN BLUFF)</h5>
+                <button id="action-tax" class="btn btn-action" data-action="tax" data-character="Duke" data-desc="Gain 3 coins. Claims Duke. Cannot be blocked.">
+                  <span class="action-title">TAX <span class="character-tag">DUKE</span></span>
+                  <span class="action-cost">+3 Coins</span>
+                </button>
+                <button id="action-assassinate" class="btn btn-action" data-action="assassinate" data-character="Assassin" data-desc="Pay 3 coins. Choose a player to lose an influence. Claims Assassin. Blocked by Contessa.">
+                  <span class="action-title">ASSASSINATE <span class="character-tag">ASSASSIN</span></span>
+                  <span class="action-cost">-3 Coins</span>
+                </button>
+                <button id="action-steal" class="btn btn-action" data-action="steal" data-character="Captain" data-desc="Take 2 coins from another player. Claims Captain. Blocked by Captain or Jester.">
+                  <span class="action-title">STEAL <span class="character-tag">CAPTAIN</span></span>
+                  <span class="action-cost">Steal 2</span>
+                </button>
+                <button id="action-exchange" class="btn btn-action" data-action="exchange" data-character="Jester" data-desc="Draw 2 cards from deck, mix with hand, and return 2 cards back. Claims Jester.">
+                  <span class="action-title">EXCHANGE <span class="character-tag">JESTER</span></span>
+                  <span class="action-cost">Swap 2</span>
+                </button>
+              </div>
+
+            </div>
+          </div>
+
+        </footer>
+
+      </div>
+    </div>
+
+    <!-- 4. GAME OVER SCREEN -->
+    <div id="game-over-screen" class="screen">
+      <div class="game-over-container card-panel">
+        <h1 class="royal-title">THE GAME HAS ENDED</h1>
+        <h2 id="winner-banner">PLAYER A IS THE SOLE SURVIVOR</h2>
+        <div class="trophy-art">🏆</div>
+        <button id="btn-return-lobby" class="btn btn-primary">RETURN TO LOBBY</button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Notification Toast -->
+  <div id="notification" class="notification-toast"></div>
+
+  <!-- Client-side Game Controller -->
+  <script type="module" src="app.js?v=3"></script>
+</body>
+</html>

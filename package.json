@@ -1,0 +1,15 @@
+{
+  "name": "coup-multiplayer",
+  "version": "1.0.0",
+  "description": "Multiplayer Coup card game with a cyberpunk royal theme, real-time WebSockets, and bots.",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node server/test_game.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "socket.io": "^4.7.5"
+  }
+}
