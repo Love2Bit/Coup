@@ -179,6 +179,22 @@ io.on('connection', (socket) => {
     room.exchangeCards(socket.id, keptCards);
   });
 
+  // Reset game to lobby
+  socket.on('return_to_lobby', () => {
+    console.log(`[SERVER] return_to_lobby received from socket ${socket.id} for room ${currentRoomCode}`);
+    if (!currentRoomCode) {
+      console.log(`[SERVER] return_to_lobby failed: no currentRoomCode associated with socket ${socket.id}`);
+      return;
+    }
+    const room = rooms.get(currentRoomCode);
+    if (!room) {
+      console.log(`[SERVER] return_to_lobby failed: room ${currentRoomCode} not found in active rooms list`);
+      return;
+    }
+    room.resetToLobby();
+    console.log(`[SERVER] room ${currentRoomCode} successfully reset back to LOBBY state`);
+  });
+
   // Disconnection handler
   socket.on('disconnect', () => {
     if (currentRoomCode) {

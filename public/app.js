@@ -11,13 +11,129 @@ let localState = {
   isMyTurn: false,
   targetSelectionMode: null, // 'steal', 'assassinate', 'coup'
   selectedExchangeIndices: [],
-  timerInterval: null
+  timerInterval: null,
+  myCoins: 0
 };
 
 // ==========================================
 // AUDIO SYNTHESIZER (Web Audio API)
 // ==========================================
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+class AmbientBGM {
+  constructor() {
+    this.isPlaying = false;
+    this.nextNoteTime = 0;
+    this.timerId = null;
+    // Gentle renaissance lute arpeggios (A minor, E minor, F major, G6)
+    this.chords = [
+      [110.00, 220.00, 261.63, 329.63, 392.00], // Am7: A2, A3, C4, E4, G4
+      [82.41, 164.81, 196.00, 246.94, 293.66],  // Em7: E2, E3, G3, B3, D4
+      [87.31, 174.61, 220.00, 261.63, 329.63],  // Fmaj7: F2, F3, A3, C4, E4
+      [98.00, 196.00, 246.94, 293.66, 329.63]   // G6: G2, G3, B3, D4, E4
+    ];
+    this.currentChordIndex = 0;
+    this.notePattern = [0, 2, 1, 3, 2, 4, 3, 1]; // Arpeggio fingerpicking pattern
+    this.currentPatternStep = 0;
+    this.tempo = 240; // 240ms between notes (slow and relaxing)
+  }
+
+  start() {
+    if (this.isPlaying) return;
+    this.isPlaying = true;
+    this.nextNoteTime = audioCtx.currentTime;
+    this.scheduler();
+  }
+
+  stop() {
+    this.isPlaying = false;
+    if (this.timerId) {
+      clearTimeout(this.timerId);
+      this.timerId = null;
+    }
+  }
+
+  playLutePluck(freq, time) {
+    if (!this.isPlaying) return;
+    
+    const osc = audioCtx.createOscillator();
+    const gainNode = audioCtx.createGain();
+    
+    osc.connect(gainNode);
+    gainNode.connect(audioCtx.destination);
+    
+    osc.type = 'triangle'; // Warm, wooden acoustic sound
+    osc.frequency.setValueAtTime(freq, time);
+    
+    // Very quiet, gentle background ambiance
+    const baseVolume = 0.015; 
+    gainNode.gain.setValueAtTime(0, time);
+    gainNode.gain.linearRampToValueAtTime(baseVolume, time + 0.05); // Soft attack
+    gainNode.gain.exponentialRampToValueAtTime(0.0001, time + 1.5);  // Classical long decay
+    
+    osc.start(time);
+    osc.stop(time + 1.6);
+  }
+
+  scheduler() {
+    while (this.nextNoteTime < audioCtx.currentTime + 0.1) {
+      const chord = this.chords[this.currentChordIndex];
+      const noteIndex = this.notePattern[this.currentPatternStep];
+      const freq = chord[noteIndex];
+      
+      this.playLutePluck(freq, this.nextNoteTime);
+      
+      this.nextNoteTime += this.tempo / 1000;
+      this.currentPatternStep = (this.currentPatternStep + 1) % this.notePattern.length;
+      
+      if (this.currentPatternStep === 0) {
+        this.currentChordIndex = (this.currentChordIndex + 1) % this.chords.length;
+      }
+    }
+    
+    if (this.isPlaying) {
+      this.timerId = setTimeout(() => this.scheduler(), 30);
+    }
+  }
+}
+
+const bgm = new AmbientBGM();
+let bgmEnabled = true;
+
+// Mute/Unmute toggle event listener
+const btnAudioToggle = document.getElementById('btn-audio-toggle');
+if (btnAudioToggle) {
+  btnAudioToggle.addEventListener('click', (e) => {
+    e.stopPropagation(); // Avoid triggering window click resume
+    playSound('click');
+    bgmEnabled = !bgmEnabled;
+    
+    if (bgmEnabled) {
+      btnAudioToggle.innerText = '🔊 MUSIC ON';
+      btnAudioToggle.classList.remove('btn-danger');
+      btnAudioToggle.classList.add('btn-secondary');
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      bgm.start();
+    } else {
+      btnAudioToggle.innerText = '🔈 MUSIC OFF';
+      btnAudioToggle.classList.add('btn-danger');
+      btnAudioToggle.classList.remove('btn-secondary');
+      bgm.stop();
+    }
+  });
+}
+
+// Start BGM on first user click anywhere on page (browser policy compliance)
+window.addEventListener('click', () => {
+  if (bgmEnabled) {
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+    bgm.start();
+  }
+}, { once: true });
 
 function playSound(type) {
   try {
@@ -45,14 +161,30 @@ function playSound(type) {
         break;
         
       case 'click':
-        // Subtly high UI click
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(440, now);
-        osc.frequency.exponentialRampToValueAtTime(110, now + 0.05);
-        gain.gain.setValueAtTime(0.2, now);
-        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.06);
+        // Physical card linen/wood tap sound
+        const osc2 = audioCtx.createOscillator();
+        const gain2 = audioCtx.createGain();
+        osc2.connect(gain2);
+        gain2.connect(audioCtx.destination);
+        
+        // Base low body thump
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(120, now);
+        osc.frequency.exponentialRampToValueAtTime(50, now + 0.04);
+        gain.gain.setValueAtTime(0.25, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+        
+        // High click transient
+        osc2.type = 'triangle';
+        osc2.frequency.setValueAtTime(1500, now);
+        osc2.frequency.exponentialRampToValueAtTime(600, now + 0.01);
+        gain2.gain.setValueAtTime(0.05, now);
+        gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.012);
+        
         osc.start(now);
-        osc.stop(now + 0.06);
+        osc.stop(now + 0.04);
+        osc2.start(now);
+        osc2.stop(now + 0.015);
         break;
         
       case 'challenge':
@@ -194,6 +326,19 @@ btnLeaveLobby.addEventListener('click', () => {
   window.location.reload();
 });
 
+// Return to Lobby after Game Over
+const btnReturnLobby = document.getElementById('btn-return-lobby');
+if (btnReturnLobby) {
+  console.log('[CLIENT] btn-return-lobby element found, binding listener');
+  btnReturnLobby.addEventListener('click', () => {
+    console.log('[CLIENT] btn-return-lobby clicked, emitting return_to_lobby');
+    playSound('click');
+    socket.emit('return_to_lobby');
+  });
+} else {
+  console.error('[CLIENT] btn-return-lobby element NOT found in DOM!');
+}
+
 // ==========================================
 // GAME SCREEN ACTIONS
 // ==========================================
@@ -207,10 +352,31 @@ btnLeaveGame.addEventListener('click', () => {
 const actionButtonsGrid = document.getElementById('action-buttons-grid');
 actionButtonsGrid.addEventListener('click', (e) => {
   const btn = e.target.closest('.btn-action');
+  console.log('[CLIENT] Action click detected! Button:', btn, 'Grid disabled class:', actionButtonsGrid.classList.contains('disabled'));
   if (!btn || actionButtonsGrid.classList.contains('disabled')) return;
   
-  playSound('click');
   const actionName = btn.dataset.action;
+  
+  // 1. Force Coup Rule Check (Must Coup if coins >= 10)
+  if (localState.myCoins >= 10 && actionName !== 'coup') {
+    playSound('click');
+    showToast('You have 10 or more coins! You are forced to COUP.', 'warning');
+    return;
+  }
+
+  // 2. Coin requirement check
+  if (actionName === 'coup' && localState.myCoins < 7) {
+    playSound('click');
+    showToast('Not enough coins! You need 💰 7 coins to Coup.', 'danger');
+    return;
+  }
+  if (actionName === 'assassinate' && localState.myCoins < 3) {
+    playSound('click');
+    showToast('Not enough coins! You need 💰 3 coins to assassinate.', 'danger');
+    return;
+  }
+  
+  playSound('click');
   
   if (actionName === 'income' || actionName === 'foreign_aid' || actionName === 'exchange') {
     socket.emit('declare_action', { actionName, targetId: null });
@@ -288,6 +454,13 @@ const decisionOptions = document.getElementById('decision-options');
 const decisionTimerBar = document.getElementById('decision-timer-bar');
 
 function renderDecisionOverlay(state) {
+  const myPlayer = state.players.find(p => p.name === localState.playerName);
+  const isDead = !myPlayer || myPlayer.cards.every(c => c.isDead);
+  if (isDead) {
+    decisionOverlay.classList.add('hidden');
+    return;
+  }
+
   // If we need to choose influence loss
   if (state.state === 'INFLUENCE_LOSS' && state.influenceLoss.playerName === localState.playerName) {
     decisionOverlay.classList.remove('hidden');
@@ -332,11 +505,19 @@ function renderDecisionOverlay(state) {
   if (state.state === 'ACTION_DECLARED' || state.state === 'COUNTERACTION_DECLARED') {
     const activePlayerName = state.players[state.turnIndex].name;
     
-    // Don't show modal to the actor proposing it
+    // Don't show modal to the actor of the current declaration
     const amActor = activePlayerName === localState.playerName;
     const amBlocker = state.pendingCounteraction && state.pendingCounteraction.sourceName === localState.playerName;
 
-    if (amActor || amBlocker) {
+    // Check if I have already responded to this phase
+    const hasAlreadyResponded = myPlayer && myPlayer.hasResponded;
+
+    // Hide for active player during action phase, hide for blocker during block phase, or if already responded
+    const shouldHide = (state.state === 'ACTION_DECLARED' && amActor) || 
+                       (state.state === 'COUNTERACTION_DECLARED' && amBlocker) ||
+                       hasAlreadyResponded;
+
+    if (shouldHide) {
       decisionOverlay.classList.add('hidden');
       return;
     }
@@ -453,7 +634,7 @@ function renderExchangeOverlay(state) {
       cardInner.className = 'card-inner';
       
       const cardFront = document.createElement('div');
-      cardFront.className = 'card-front';
+      cardFront.className = `card-front ${cardVal.toLowerCase()}`;
       cardFront.innerHTML = `
         <div class="card-character-name">${cardVal.toUpperCase()}</div>
         <div class="card-artwork">${getCardSvg(cardVal)}</div>
@@ -588,6 +769,7 @@ function renderGameState(state) {
   const activePlayer = state.players[state.turnIndex];
   const amActive = activePlayer && activePlayer.name === localState.playerName;
   localState.isMyTurn = amActive;
+  console.log(`[CLIENT] renderGameState state: ${state.state}, turnIndex: ${state.turnIndex}, localPlayerName: "${localState.playerName}", activePlayerName: "${activePlayer ? activePlayer.name : 'none'}", amActive: ${amActive}`);
   
   // Setup Banner text
   if (state.state === 'ACTION_DECLARED') {
@@ -613,24 +795,25 @@ function renderGameState(state) {
     actionButtonsGrid.classList.remove('disabled');
     const myPlayer = state.players.find(p => p.name === localState.playerName);
     if (!myPlayer) return;
-    
-    // Enable/Disable based on coins
-    document.getElementById('action-coup').disabled = myPlayer.coins < 7;
-    document.getElementById('action-assassinate').disabled = myPlayer.coins < 3;
-    
-    // Force Coup rule
-    if (myPlayer.coins >= 10) {
-      document.querySelectorAll('.btn-action').forEach(btn => {
-        if (btn.id !== 'action-coup') btn.disabled = true;
-      });
-      document.getElementById('action-coup').disabled = false;
-    } else {
-      document.getElementById('action-income').disabled = false;
-      document.getElementById('action-foreign-aid').disabled = false;
-      document.getElementById('action-tax').disabled = false;
-      document.getElementById('action-steal').disabled = false;
-      document.getElementById('action-exchange').disabled = false;
-    }
+    localState.myCoins = myPlayer.coins; // Save current coins in localState
+
+    // Keep all action buttons enabled during your turn so they can be clicked for warning toasts
+    document.querySelectorAll('.btn-action').forEach(btn => {
+      btn.disabled = false;
+      
+      // Visually dim the ones you can't afford so it's intuitive
+      const actionName = btn.dataset.action;
+      let shouldDim = false;
+      if (actionName === 'coup' && myPlayer.coins < 7) shouldDim = true;
+      if (actionName === 'assassinate' && myPlayer.coins < 3) shouldDim = true;
+      if (myPlayer.coins >= 10 && actionName !== 'coup') shouldDim = true;
+      
+      if (shouldDim) {
+        btn.style.opacity = '0.5';
+      } else {
+        btn.style.opacity = '1';
+      }
+    });
   } else {
     actionButtonsGrid.classList.add('disabled');
   }
@@ -687,7 +870,7 @@ function renderGameState(state) {
       
       // Front Face
       const cardFront = document.createElement('div');
-      cardFront.className = 'card-front';
+      cardFront.className = `card-front ${card.character.toLowerCase()}`;
       cardFront.innerHTML = `
         <div class="card-character-name">${card.character.toUpperCase()}</div>
         <div class="card-artwork">${getCardSvg(card.character)}</div>
@@ -804,10 +987,19 @@ function renderGameState(state) {
 // ==========================================
 socket.on('connect', () => {
   console.log('Connected to socket server');
+  // Auto-rejoin room if we disconnected while playing/waiting
+  if (localState.roomCode && localState.playerName) {
+    socket.emit('join_room', { roomCode: localState.roomCode, playerName: localState.playerName });
+  }
 });
 
 socket.on('error_msg', (msg) => {
   showToast(msg, 'danger');
+  // If the room was wiped or closed, throw us back to the home screen
+  if (msg === 'Room not found.' || msg === 'Game is already in progress.') {
+    localState.roomCode = null;
+    showScreen('lobby-screen');
+  }
 });
 
 socket.on('game_state', (state) => {

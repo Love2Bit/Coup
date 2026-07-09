@@ -35,6 +35,7 @@ export class CoupGame {
     this.turnIndex = 0;
     this.state = 'LOBBY'; // LOBBY, ACTION_DECLARED, COUNTERACTION_DECLARED, CHALLENGE_REVEAL, INFLUENCE_LOSS, EXCHANGE_CHOICE, GAME_OVER
     this.actionLog = [];
+    this.botTimeouts = [];
     
     // turn state containers
     this.pendingAction = null;
@@ -275,13 +276,78 @@ export class CoupGame {
     }
   }
 
+  getNextInTurnPlayer(sourceId) {
+    const idx = this.players.findIndex(p => p.id === sourceId);
+    if (idx === -1) return null;
+    let nextIdx = idx;
+    do {
+      nextIdx = (nextIdx + 1) % this.players.length;
+    } while (nextIdx !== idx && this.players[nextIdx].cards.every(c => c.isDead));
+    return this.players[nextIdx];
+  }
+
+  isAllowedResponder(playerId) {
+    const player = this.players.find(p => p.id === playerId);
+    if (!player || player.cards.every(c => c.isDead)) return false;
+
+    if (this.state === 'ACTION_DECLARED') {
+      const act = this.pendingAction;
+      if (!act) return false;
+      
+      // Foreign aid can be blocked by anyone claiming Duke
+      if (act.name === 'foreign_aid') {
+        return playerId !== act.source;
+      }
+      
+      // If targeted, only the targeted player is allowed to challenge/respond
+      if (act.target) {
+        return act.target === playerId;
+      }
+      
+      // Otherwise (self actions), only the next in turn is allowed to challenge
+      const nextPlayer = this.getNextInTurnPlayer(act.source);
+      return nextPlayer && nextPlayer.id === playerId;
+    }
+    
+    if (this.state === 'COUNTERACTION_DECLARED') {
+      const block = this.pendingCounteraction;
+      if (!block) return false;
+      
+      // Only the player whose action was blocked is allowed to challenge the blocker
+      return block.action && block.action.source === playerId;
+    }
+    
+    return false;
+  }
+
+  clearBotTimeouts() {
+    if (this.botTimeouts) {
+      this.botTimeouts.forEach(t => clearTimeout(t));
+      this.botTimeouts = [];
+    }
+  }
+
   resetResponses() {
+    this.clearBotTimeouts();
     this.players.forEach(p => {
       p.responses = {};
+      const isAlive = p.cards.some(c => !c.isDead);
+      if (!isAlive || !this.isAllowedResponder(p.id)) {
+        p.responses[p.id] = 'pass';
+      }
     });
-    // The active player passes automatically
-    const activePlayer = this.getCurrentPlayer();
-    activePlayer.responses[activePlayer.id] = 'pass';
+    
+    // Auto-pass the initiator of the current phase
+    if (this.state === 'ACTION_DECLARED') {
+      const activePlayer = this.getCurrentPlayer();
+      activePlayer.responses[activePlayer.id] = 'pass';
+    } else if (this.state === 'COUNTERACTION_DECLARED' && this.pendingCounteraction) {
+      const blockerId = this.pendingCounteraction.source;
+      const blocker = this.players.find(p => p.id === blockerId);
+      if (blocker) {
+        blocker.responses[blocker.id] = 'pass';
+      }
+    }
   }
 
   startResponseTimer(onTimeout) {
@@ -310,6 +376,7 @@ export class CoupGame {
   }
 
   clearTimer() {
+    this.clearBotTimeouts();
     if (this.timerInterval) {
       clearInterval(this.timerInterval);
       this.timerInterval = null;
@@ -320,25 +387,38 @@ export class CoupGame {
   triggerBotResponses() {
     const alivePlayers = this.getAlivePlayers();
     alivePlayers.forEach(p => {
-      if (p.isBot && p.id !== this.getCurrentPlayer().id) {
-        // If it's a counteraction window, bot responds differently
+      if (p.isBot) {
+        // Skip if they already responded (like auto-passed)
+        if (p.responses[p.id]) return;
+        
         if (this.state === 'COUNTERACTION_DECLARED') {
           const response = selectBotResponse(p, this.pendingCounteraction, this.players, this.deck.length, this.settings);
           // Bot either challenges the block or passes
-          setTimeout(() => {
+          const timeoutHandle = setTimeout(() => {
+            this.botTimeouts = this.botTimeouts.filter(t => t !== timeoutHandle);
             this.registerResponse(p.id, response);
           }, this.botDelay / 2);
+          this.botTimeouts.push(timeoutHandle);
         } else if (this.state === 'ACTION_DECLARED') {
+          // The active player (actor) does not respond to their own action
+          if (p.id === this.getCurrentPlayer().id) return;
+          
           const response = selectBotResponse(p, this.pendingAction, this.players, this.deck.length, this.settings);
-          setTimeout(() => {
+          const timeoutHandle = setTimeout(() => {
+            this.botTimeouts = this.botTimeouts.filter(t => t !== timeoutHandle);
             this.registerResponse(p.id, response);
           }, this.botDelay / 2);
+          this.botTimeouts.push(timeoutHandle);
         }
       }
     });
   }
 
   registerResponse(playerId, responseType) {
+    if (this.state !== 'ACTION_DECLARED' && this.state !== 'COUNTERACTION_DECLARED') {
+      return;
+    }
+
     const player = this.players.find(p => p.id === playerId);
     if (!player || player.cards.every(c => c.isDead)) return;
 
@@ -374,8 +454,7 @@ export class CoupGame {
     const activePlayer = this.getCurrentPlayer();
     
     const allResponded = alivePlayers.every(p => {
-      // The actor is implicitly passed
-      if (p.id === activePlayer.id) return true;
+      if (this.state === 'ACTION_DECLARED' && p.id === activePlayer.id) return true;
       if (this.state === 'COUNTERACTION_DECLARED' && p.id === this.pendingCounteraction.source) return true;
       return p.responses[p.id] === 'pass';
     });
@@ -409,7 +488,8 @@ export class CoupGame {
 
     // If bot is challenged, automate its card reveal
     if (challenged.isBot) {
-      setTimeout(() => {
+      const timeoutHandle = setTimeout(() => {
+        this.botTimeouts = this.botTimeouts.filter(t => t !== timeoutHandle);
         // Find if bot has the claimed card in hand (active)
         const matchingCardIndex = challenged.cards.findIndex(c => !c.isDead && c.character === challengedObj.claimedCharacter);
         if (matchingCardIndex !== -1) {
@@ -420,6 +500,7 @@ export class CoupGame {
           this.revealCard(challenged.id, cardToLoseIndex);
         }
       }, this.botDelay);
+      this.botTimeouts.push(timeoutHandle);
     }
   }
 
@@ -586,10 +667,12 @@ export class CoupGame {
     this.update();
 
     if (player.isBot) {
-      setTimeout(() => {
+      const timeoutHandle = setTimeout(() => {
+        this.botTimeouts = this.botTimeouts.filter(t => t !== timeoutHandle);
         const cardIndex = selectBotCardToLose(player);
         this.eliminateCard(playerId, cardIndex);
       }, this.botDelay);
+      this.botTimeouts.push(timeoutHandle);
     }
   }
 
@@ -704,6 +787,32 @@ export class CoupGame {
     return false;
   }
 
+  resetToLobby() {
+    this.state = 'LOBBY';
+    this.deck = [];
+    this.actionLog = [];
+    this.turnIndex = 0;
+    this.challenge = null;
+    this.counteraction = null;
+    this.exchangeChoice = null;
+    this.activeAction = null;
+    this.pendingAction = null;
+    this.pendingCounteraction = null;
+    this.influenceLoss = null;
+    this.clearTimer();
+    
+    // Reset player states
+    this.players.forEach(p => {
+      p.coins = this.settings.startingCoins;
+      p.cards = [];
+      p.isDead = false;
+      p.responses = {};
+    });
+    
+    this.addLog(`Room reset back to lobby.`);
+    this.update();
+  }
+
   // Sanitizes game state to be sent to clients. Hides card secrets!
   getSanitizedState(clientId) {
     return {
@@ -721,6 +830,7 @@ export class CoupGame {
           coins: p.coins,
           isBot: p.isBot,
           isConnected: p.isConnected,
+          hasResponded: p.responses[p.id] === 'pass',
           // Hide card character values if they are face-down and NOT owned by this client
           cards: p.cards.map(c => ({
             character: (isSelf || c.isDead) ? c.character : 'Hidden',

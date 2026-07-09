@@ -22,7 +22,7 @@ export function getCardSvg(character) {
             </linearGradient>
           </defs>
           <!-- Background -->
-          <rect width="100" height="130" rx="8" fill="url(#duke-bg)"/>
+          <rect width="100" height="130" rx="8" fill="none"/>
           <rect x="2" y="2" width="96" height="126" rx="6" fill="none" stroke="url(#duke-grad)" stroke-width="1.5" stroke-opacity="0.6"/>
           
           <!-- Crown Art -->
@@ -59,7 +59,7 @@ export function getCardSvg(character) {
             </linearGradient>
           </defs>
           <!-- Background -->
-          <rect width="100" height="130" rx="8" fill="url(#assassin-bg)"/>
+          <rect width="100" height="130" rx="8" fill="none"/>
           <rect x="2" y="2" width="96" height="126" rx="6" fill="none" stroke="url(#assassin-grad)" stroke-width="1.5" stroke-opacity="0.6"/>
           
           <!-- Dagger/Crosshair Art -->
@@ -94,7 +94,7 @@ export function getCardSvg(character) {
             </linearGradient>
           </defs>
           <!-- Background -->
-          <rect width="100" height="130" rx="8" fill="url(#captain-bg)"/>
+          <rect width="100" height="130" rx="8" fill="none"/>
           <rect x="2" y="2" width="96" height="126" rx="6" fill="none" stroke="url(#captain-grad)" stroke-width="1.5" stroke-opacity="0.6"/>
           
           <!-- Anchor / Ship Wheel Art -->
@@ -131,7 +131,7 @@ export function getCardSvg(character) {
             </linearGradient>
           </defs>
           <!-- Background -->
-          <rect width="100" height="130" rx="8" fill="url(#jester-bg)"/>
+          <rect width="100" height="130" rx="8" fill="none"/>
           <rect x="2" y="2" width="96" height="126" rx="6" fill="none" stroke="url(#jester-grad)" stroke-width="1.5" stroke-opacity="0.6"/>
           
           <!-- Jester Masks / Theater Art -->
@@ -173,7 +173,7 @@ export function getCardSvg(character) {
             </linearGradient>
           </defs>
           <!-- Background -->
-          <rect width="100" height="130" rx="8" fill="url(#contessa-bg)"/>
+          <rect width="100" height="130" rx="8" fill="none"/>
           <rect x="2" y="2" width="96" height="126" rx="6" fill="none" stroke="url(#contessa-grad)" stroke-width="1.5" stroke-opacity="0.6"/>
           
           <!-- Shield & Rose/Heart Art -->

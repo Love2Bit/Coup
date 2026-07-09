@@ -787,6 +787,58 @@ h1, h2, h3, h4, h5, .royal-title {
 .card-front {
   background: var(--color-ivory);
   color: var(--color-ink);
+  transition: background 0.3s, color 0.3s, border-color 0.3s;
+}
+
+/* Themed Card Front Backgrounds */
+.card-front.duke {
+  background: linear-gradient(135deg, #2d1d4d 0%, #140c26 100%);
+  border-color: #ffb703;
+  color: #FAF9F6;
+}
+.card-front.duke .card-character-name {
+  color: #ffb703;
+  text-shadow: 0 0 5px rgba(255, 183, 3, 0.4);
+}
+
+.card-front.assassin {
+  background: linear-gradient(135deg, #210814 0%, #0d0308 100%);
+  border-color: #ff0054;
+  color: #FAF9F6;
+}
+.card-front.assassin .card-character-name {
+  color: #ff0054;
+  text-shadow: 0 0 5px rgba(255, 0, 84, 0.4);
+}
+
+.card-front.captain {
+  background: linear-gradient(135deg, #071b24 0%, #020a0e 100%);
+  border-color: #00f5d4;
+  color: #FAF9F6;
+}
+.card-front.captain .card-character-name {
+  color: #00f5d4;
+  text-shadow: 0 0 5px rgba(0, 245, 212, 0.4);
+}
+
+.card-front.jester {
+  background: linear-gradient(135deg, #240718 0%, #0e0209 100%);
+  border-color: #e0115f;
+  color: #FAF9F6;
+}
+.card-front.jester .card-character-name {
+  color: #e0115f;
+  text-shadow: 0 0 5px rgba(224, 17, 95, 0.4);
+}
+
+.card-front.contessa {
+  background: linear-gradient(135deg, #08211a 0%, #030d0a 100%);
+  border-color: #06d6a0;
+  color: #FAF9F6;
+}
+.card-front.contessa .card-character-name {
+  color: #06d6a0;
+  text-shadow: 0 0 5px rgba(6, 214, 160, 0.4);
 }
 
 .card-back {

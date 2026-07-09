@@ -46,6 +46,15 @@ function onStateUpdate(roomCode) {
     console.log(`\n✅ TEST SUCCESSFUL! Winner: ${alivePlayers[0].name}`);
     console.log(`🏆 Coins collected by winner: ${alivePlayers[0].coins}`);
     console.log(`🎉 Total turn actions logged: ${game.actionLog.length}`);
+    
+    console.log('Testing resetToLobby...');
+    game.resetToLobby();
+    console.log(`State after reset: ${game.state}`);
+    if (game.state !== 'LOBBY') {
+      console.error('❌ RESET TO LOBBY FAILURE!');
+      process.exit(1);
+    }
+    console.log('✅ resetToLobby works perfectly!');
     process.exit(0);
   }
 }
